@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="Cancionero. Funciona sin internet.">
 <title>Cancionero</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#111827">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{--fondo:#F7F3EA;--tarjeta:#FFFFFF;--borde:#E4DCCB;--texto:#25292C;--suave:#6B6F5E;--verde:#2F5D4A;--verde-claro:#E3EDE7;--acorde:#B4532A;--sombra:0 1px 3px rgba(40,40,20,.08);--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
 [data-theme="oscuro"]{--fondo:#14171A;--tarjeta:#1D2226;--borde:#2E363C;--texto:#E9E6DD;--suave:#9AA39B;--verde:#8CC7AE;--verde-claro:#213129;--acorde:#E8A07A;--sombra:0 1px 3px rgba(0,0,0,.4)}
@@ -208,24 +213,79 @@ const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const KEY='cancionero_store_v1';
 
 /* ===== datos ===== */
-let S=null;
-function cargar(){
-  try{S=JSON.parse(localStorage.getItem(KEY));}catch(e){S=null;}
-  if(!S||!S.songs){S=JSON.parse($('#store').textContent);}
-  S.mixes=S.mixes||[];
-  /* agrega una sola vez los cantos nuevos del Libro Rojo a datos ya guardados */
-  {
-    const base=JSON.parse($('#store').textContent);
-    const ult=S.hasta||(S.lote132?132:116);
-    const vistos=new Set(S.vistos||Object.keys(base.songs).filter(id=>/^r\d+$/.test(id)&&+id.slice(1)<=ult));
-    Object.keys(base.songs).filter(id=>/^r\d+$/.test(id)).forEach(id=>{
-      if(!vistos.has(id)){ if(!S.songs[id]){S.songs[id]=base.songs[id];S.order.push(id);} vistos.add(id); }
-    });
-    S.vistos=[...vistos];
+let S = null;
+let BASE_SONGS = null;
+
+function cargar() {
+  const base = JSON.parse($('#store').textContent);
+  BASE_SONGS = base.songs;
+
+  // Siempre parte del catálogo nuevo de index.html (GitHub)
+  S = JSON.parse(JSON.stringify(base));
+  S.mixes = S.mixes || [];
+
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY));
+    if (!raw) return;
+
+    // Conserva tus mixes siempre
+    if (Array.isArray(raw.mixes)) S.mixes = raw.mixes;
+
+    // Solo aplica cambios locales (no reemplaza el catálogo base)
+    if (raw.v === 2) {
+      const borrados = new Set(raw.deleted || []);
+      const extra = raw.extra || {};
+
+      if (Array.isArray(S.songs)) {
+        S.songs = S.songs.filter(c => !borrados.has(c.id));
+        const ids = new Map(S.songs.map((c, i) => [c.id, i]));
+        Object.values(extra).forEach(c => {
+          if (ids.has(c.id)) S.songs[ids.get(c.id)] = c;
+          else S.songs.push(c);
+        });
+      } else {
+        borrados.forEach(id => { delete S.songs[id]; });
+        Object.assign(S.songs, extra);
+      }
+    }
+  } catch (e) {
+    // Si hay datos viejos corruptos, ignora y usa la base nueva
   }
 }
-function guardar(){
-  try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){toast('No se pudo guardar en este navegador');}
+
+function guardar() {
+  try {
+    const baseMap = Array.isArray(BASE_SONGS)
+      ? Object.fromEntries(BASE_SONGS.map(c => [c.id, c]))
+      : BASE_SONGS;
+    const currMap = Array.isArray(S.songs)
+      ? Object.fromEntries(S.songs.map(c => [c.id, c]))
+      : S.songs;
+
+    const extra = {};
+    const deleted = [];
+
+    // Guarda únicamente cantos nuevos o editados localmente
+    Object.keys(currMap).forEach(id => {
+      if (!baseMap[id] || JSON.stringify(currMap[id]) !== JSON.stringify(baseMap[id])) {
+        extra[id] = currMap[id];
+      }
+    });
+
+    // Guarda únicamente los IDs que borraste localmente
+    Object.keys(baseMap).forEach(id => {
+      if (!currMap[id]) deleted.push(id);
+    });
+
+    localStorage.setItem(KEY, JSON.stringify({
+      v: 2,
+      mixes: S.mixes || [],
+      extra,
+      deleted
+    }));
+  } catch (e) {
+    toast('No se pudo guardar en este navegador');
+  }
 }
 
 /* ===== acordes: cifrado americano y latino ===== */
@@ -635,6 +695,12 @@ $$('.modal').forEach(m=>m.addEventListener('click',e=>{ if(e.target===m){ m.clas
 })();
 cargar();
 renderAll();
+</script>
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+      .then((reg) => reg.update());
+  }
 </script>
 </body>
 </html>
