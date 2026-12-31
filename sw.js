@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cancionero-v10'; // Súbele el número (v3, v4...) en cada actualización
+const CACHE_NAME = 'cancionero-v12'; // Súbele el número (v3, v4...) en cada actualización
 
 const ASSETS = [
   './',

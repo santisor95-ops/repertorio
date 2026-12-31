@@ -123,6 +123,33 @@ textarea.t{font-family:var(--mono);font-size:13px;min-height:180px;white-space:p
 .acnav{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:10px;font-size:13px}
 .acnav .btn{min-width:48px;font-size:18px}
 #acCerrar{width:100%;margin-top:12px}
+.auto{position:absolute;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:2;display:flex;align-items:center;background:var(--tarjeta);border:1px solid var(--borde);border-radius:999px;box-shadow:0 3px 12px rgba(0,0,0,.25);user-select:none;-webkit-user-select:none}
+.auto button{-webkit-tap-highlight-color:transparent;min-height:46px;min-width:46px;font-size:18px;touch-action:manipulation}
+#autoPlay{padding:0 18px;font-size:14px;font-weight:700;border-radius:999px;color:var(--verde)}
+.auto.on #autoPlay{background:var(--verde);color:var(--fondo)}
+.auto .vel{display:none}
+.auto.on .vel{display:block}
+#autoVel{font-family:var(--mono);font-size:14px;min-width:24px;text-align:center}
+#vista.conmix .auto{bottom:calc(78px + env(safe-area-inset-bottom))}
+.buscar{display:flex;gap:8px}
+.buscar input{flex:1;min-width:0}
+#momento{width:122px;flex:none;font-size:16px;padding:0 8px;border-radius:12px;border:1px solid var(--borde);background:var(--tarjeta);color:var(--texto);font-family:var(--sans)}
+#momento.on{border-color:var(--verde);background:var(--verde-claro);color:var(--verde);font-weight:600}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tags .mas{border-style:dashed;color:var(--suave)}
+.tags.grande{gap:8px;margin-top:12px}
+.tags.grande .chip{padding:10px 14px;font-size:14px}
+.presbar{display:none;position:absolute;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:3;align-items:center;gap:2px;background:var(--tarjeta);border:1px solid var(--borde);border-radius:999px;padding:0 4px;opacity:.85}
+.presbar button{min-width:42px;min-height:42px;font-size:16px;-webkit-tap-highlight-color:transparent}
+#presPos{font-family:var(--mono);font-size:12px;color:var(--suave);padding:0 8px}
+#presPos:empty{display:none}
+#vista.presenta .presbar{display:flex}
+#vista.presenta .vtop,#vista.presenta .vbar,#vista.presenta .cab p,#vista.presenta .tags{display:none}
+#vista.presenta .cab{padding-top:58px}
+#vista.presenta .cab h2{font-size:17px}
+#vista.presenta .hoja{border:0;box-shadow:none;background:transparent}
+#vista.presenta.conmix .auto{bottom:calc(14px + env(safe-area-inset-bottom))}
+body.presenta #navmix{display:none}
 </style>
 </head>
 <body>
@@ -141,7 +168,10 @@ textarea.t{font-family:var(--mono);font-size:13px;min-height:180px;white-space:p
     <button data-ap="Favoritos" aria-pressed="false">★ Favoritos</button>
     <button data-ap="Recientes" aria-pressed="false">Recientes</button>
   </nav>
-  <div class="buscar"><input id="q" type="search" placeholder="Buscar título, letra o autor" autocomplete="off"></div>
+  <div class="buscar">
+    <input id="q" type="search" placeholder="Buscar título, letra o autor" autocomplete="off">
+    <select id="momento" aria-label="Filtrar por momento"></select>
+  </div>
   <div id="chips" class="chips"></div>
 </header>
 
@@ -176,10 +206,24 @@ textarea.t{font-family:var(--mono);font-size:13px;min-height:180px;white-space:p
       <button id="fMas" aria-label="Aumentar letra">A＋</button>
     </div>
     <button id="btnAcordes" class="btn">Acordes</button>
+    <button id="btnNotas" class="btn" title="Cambiar notación"></button>
+    <button id="btnPres" class="btn">⛶ Presentar</button>
   </div>
   <div class="scroll">
-    <div class="cab"><h2 id="cabTit"></h2><p id="cabAut"></p></div>
+    <div class="cab"><h2 id="cabTit"></h2><p id="cabAut"></p><div id="cabTags" class="tags"></div></div>
     <div class="hoja-wrap"><div id="hoja" class="hoja"></div></div>
+  </div>
+  <div id="presBar" class="presbar">
+    <span id="presPos"></span>
+    <button id="presMenos" aria-label="Reducir letra">A−</button>
+    <button id="presMas" aria-label="Aumentar letra">A＋</button>
+    <button id="presSalir" aria-label="Salir de presentación">✕</button>
+  </div>
+  <div id="auto" class="auto">
+    <button id="autoMenos" class="vel" aria-label="Más lento">−</button>
+    <span id="autoVel" class="vel"></span>
+    <button id="autoMas" class="vel" aria-label="Más rápido">＋</button>
+    <button id="autoPlay" aria-pressed="false">▶ Auto</button>
   </div>
   <div id="navmix" class="navmix">
     <button id="btnAnt">← Anterior</button>
@@ -262,11 +306,20 @@ textarea.t{font-family:var(--mono);font-size:13px;min-height:180px;white-space:p
   </div>
 </div>
 
+<!-- Momentos -->
+<div id="modalTag" class="modal" role="dialog" aria-modal="true" aria-labelledby="tagTit">
+  <div class="panel">
+    <h3 id="tagTit">¿En qué momento se canta?</h3>
+    <div id="tagLista" class="tags grande"></div>
+    <div class="acc"><button id="tagCerrar" class="btn primario">Listo</button></div>
+  </div>
+</div>
+
 <!-- Respaldo -->
 <div id="modalResp" class="modal" role="dialog" aria-modal="true" aria-labelledby="respTit">
   <div class="panel">
     <h3 id="respTit">Respaldo</h3>
-    <div class="ayuda">Guarda en un archivo los cantos que agregaste o editaste, tus mixes y tus favoritos. Sirve para pasarlos a otro equipo o compartirlos con otros músicos.</div>
+    <div class="ayuda">Guarda en un archivo los cantos que agregaste o editaste, tus mixes, tus favoritos y los momentos que marcaste. Sirve para pasarlos a otro equipo o compartirlos con otros músicos.</div>
     <div class="ayuda" id="respResumen"></div>
     <div class="acc" style="justify-content:flex-start">
       <button id="respExportar" class="btn primario">Exportar</button>
@@ -375,6 +428,7 @@ function guardar() {
 /* ===== acordes: cifrado americano y latino ===== */
 const NAT=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const LAT=['DO','DO#','RE','RE#','MI','FA','FA#','SOL','SOL#','LA','LA#','SI'];
+let notacion=(()=>{ try{const v=localStorage.getItem('cancionero_store_v1_notas');return v==='lat'||v==='us'?v:'';}catch(e){return '';} })();
 const LATBASE={DO:0,RE:2,MI:4,FA:5,SOL:7,LA:9,SI:11};
 const USBASE={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
 const SUFIJO=/^(m|M|maj|Maj|MAJ|min|dim|aug|sus\d?|add\d|\d|\+|°|ø|º|-|\(|\)|b|#)*$/;
@@ -399,6 +453,11 @@ function trParte(p,n){
     return q.length>1&&q.every(esParte) ? q.map(x=>trParte(x,n)).join('') : p;
   }
   const i=(((r.base+r.off+n)%12)+12)%12;
+  if(notacion&&n%12===0){                     // sin transponer: conserva el bemol o sostenido escrito
+    const nat=(r.base+12)%12, sig=r.off>0?'#':r.off<0?'b':'';
+    return (notacion==='lat'?LAT:NAT)[nat]+sig+r.rest;
+  }
+  if(notacion) return (notacion==='lat'?LAT:NAT)[i]+r.rest;
   let nm;
   if(r.latin){
     nm=LAT[i];
@@ -442,7 +501,7 @@ function limpia(t){
   return out;
 }
 function textoLinea(l,n){
-  if(l.k!=='c'||!n) return l.t;
+  if(l.k!=='c'||(!n&&!notacion)) return l.t;
   let out='', m; const re=/\S+/g;
   while((m=re.exec(l.t))){
     const tok=trToken(m[0],n);
@@ -520,6 +579,7 @@ function renderLista(){
   const words=norm(q).split(/\s+/).filter(Boolean);
   let base = words.length ? S.order.map(id=>S.songs[id]).filter(Boolean)
                           : cancionesDe(ap).filter(s=>sub==='Todas'||(ap==='Todos'?letraDe(s)===sub:s.sub===sub));
+  if(momento) base=base.filter(s=>momentosDe(s).includes(momento));
   if(words.length && ap==='Todos') base=porAlfabeto(base);
   const list=base.filter(s=>{
     if(!words.length) return true;
@@ -528,7 +588,7 @@ function renderLista(){
   });
   const lista=$('#lista');
   if(!list.length){
-    lista.innerHTML=`<div class="vacio">${words.length ? 'Sin resultados.' : ap==='Favoritos' ? 'Aún no tienes favoritos. Abre un canto y toca ☆.' : ap==='Recientes' ? 'Aquí aparecerán los últimos cantos que abras.' : ap==='Libro Rojo' ? 'Aún no hay cantos en este apartado.' : 'Sin resultados.'}</div>`;
+    lista.innerHTML=`<div class="vacio">${words.length ? 'Sin resultados.' : momento ? 'No hay cantos de «'+esc(momento)+'» aquí. Prueba en Todos o agrega el momento desde un canto.' : ap==='Favoritos' ? 'Aún no tienes favoritos. Abre un canto y toca ☆.' : ap==='Recientes' ? 'Aquí aparecerán los últimos cantos que abras.' : ap==='Libro Rojo' ? 'Aún no hay cantos en este apartado.' : 'Sin resultados.'}</div>`;
     return;
   }
   lista.innerHTML=list.map(s=>`
@@ -552,11 +612,12 @@ function cambiarLetra(d){
 function abrirCancion(id,ctx){
   if(!S.songs[id]) return;
   vista={id,n:0,fs:letraGuardada(),chords:true,ctx:ctx||null};
+  detenerAuto(); tocando=false;
   $('#vista').classList.add('abierta');
   renderVista();
   $('#vista .scroll').scrollTop=0;
 }
-function cerrarVista(){ $('#vista').classList.remove('abierta'); vista=null; if(esPropia(ap)) renderLista(); }
+function cerrarVista(){ salirPresentacion(); detenerAuto(); $('#vista').classList.remove('abierta'); vista=null; if(esPropia(ap)) renderLista(); }
 function renderVista(){
   if(!vista) return;
   const s=S.songs[vista.id]; if(!s){ cerrarVista(); return; }
@@ -568,17 +629,20 @@ function renderVista(){
   $('#vtit').textContent=s.titulo;
   $('#cabTit').textContent=s.titulo;
   $('#cabAut').textContent=metaDe(s,true);
+  pintarEtiquetas(s);
+  $('#presPos').textContent=vista.ctx?`${vista.ctx.pos+1} / ${vista.ctx.ids.length}`:'';
   $('#tVal').textContent = n>0?'+'+n : n<0?'−'+Math.abs(n) : '0';
   $('#tonoTxt').textContent = s.tono ? 'Tono: '+trToken(s.tono,n) : '';
   $('#btnGuardarTono').style.display = n ? 'inline-block' : 'none';
   const hoja=$('#hoja');
   hoja.className='hoja'+(vista.chords?'':' sin');
   hoja.style.fontSize=vista.fs+'px';
-  hoja.innerHTML=ajustar(s.lineas,n,columnas(hoja),vista.chords).map(([k,t])=>
+  hoja.innerHTML=ajustar(s.lineas.map(l=>l.k==='l'&&!l.m&&esLineaAcordes(l.t)?{...l,k:'c'}:l),n,columnas(hoja),vista.chords).map(([k,t])=>
     k==='b' ? '<div></div>' : `<div class="${k}">${(k==='c'?marcarAcordes(t):esc(t))||'&nbsp;'}</div>`).join('');
   $('#btnAcordes').setAttribute('aria-pressed',vista.chords);
   $('#btnAcordes').style.opacity=vista.chords?'1':'.55';
   const nav=$('#navmix');
+  $('#vista').classList.toggle('conmix',!!vista.ctx);
   if(vista.ctx){
     nav.classList.add('on');
     const ids=vista.ctx.ids, pos=vista.ctx.pos;
@@ -651,9 +715,144 @@ function moverMix(d){
   if(!vista||!vista.ctx) return;
   const ctx=vista.ctx, np=ctx.pos+d;
   if(np<0||np>=ctx.ids.length) return;
+  detenerAuto();
   ctx.pos=np; vista.id=ctx.ids[np]; vista.n=0;
   renderVista(); $('.scroll').scrollTop=0;
 }
+
+/* ===== momentos (etiquetas) ===== */
+const MOMENTOS=['Entrada','Piedad','Perdón','Gloria','Aleluya','Ofertorio','Santo','Paz','Cordero','Comunión','Salida','Alabanza','Exaltación','Adoración','Entrega','Espíritu Santo','María','Desagravio'];
+let etiquetas=(()=>{ try{const v=JSON.parse(localStorage.getItem(KEY+'_tags'));return v&&typeof v==='object'&&!Array.isArray(v)?v:{};}catch(e){return {};} })();
+let momento='';                       // filtro activo
+/* sin cambios del usuario, el canto toma como momento su categoría */
+function momentosDe(s){ return etiquetas[s.id] || (MOMENTOS.includes(s.sub)?[s.sub]:[]); }
+function guardarEtiquetas(){ try{localStorage.setItem(KEY+'_tags',JSON.stringify(etiquetas));}catch(e){} }
+function pintarEtiquetas(s){
+  $('#cabTags').innerHTML=momentosDe(s).map(m=>`<span class="chip">${esc(m)}</span>`).join('')+'<button id="btnMomento" class="chip mas">＋ Momento</button>';
+}
+function pintarModalTags(){
+  const s=S.songs[vista.id], act=momentosDe(s);
+  $('#tagLista').innerHTML=MOMENTOS.map(m=>`<button class="chip" data-m="${m}" aria-pressed="${act.includes(m)}">${m}</button>`).join('');
+}
+function alternarMomento(m){
+  const s=S.songs[vista.id], act=momentosDe(s);
+  etiquetas[s.id]=act.includes(m)?act.filter(x=>x!==m):MOMENTOS.filter(x=>x===m||act.includes(x));
+  guardarEtiquetas(); pintarModalTags(); pintarEtiquetas(s); renderLista();
+}
+$('#momento').innerHTML='<option value="">Momento</option>'+MOMENTOS.map(m=>`<option>${m}</option>`).join('');
+$('#momento').addEventListener('change',e=>{
+  const m=e.target.value;
+  if(m) $('.apart [data-ap="Todos"]').click();     // busca en todo; luego se puede acotar por apartado
+  momento=m; e.target.classList.toggle('on',!!m); renderAll();
+});
+$('#cabTags').addEventListener('click',e=>{ if(e.target.id==='btnMomento'){ pintarModalTags(); $('#modalTag').classList.add('on'); } });
+$('#tagLista').addEventListener('click',e=>{ const b=e.target.closest('[data-m]'); if(b) alternarMomento(b.dataset.m); });
+$('#modalTag').addEventListener('click',e=>{ if(e.target.id==='modalTag'||e.target.id==='tagCerrar') $('#modalTag').classList.remove('on'); });
+
+/* ===== DO-RE-MI  /  C-D-E ===== */
+function pintarNotacion(){ $('#btnNotas').textContent=notacion==='lat'?'C-D-E':'DO-RE-MI'; }
+$('#btnNotas').addEventListener('click',()=>{
+  notacion=notacion==='lat'?'us':'lat';
+  try{localStorage.setItem(KEY+'_notas',notacion);}catch(e){}
+  pintarNotacion(); renderVista();
+});
+pintarNotacion();
+
+/* ===== modo presentación ===== */
+const presentando=()=>$('#vista').classList.contains('presenta');
+let enCompleta=false;
+function presentar(){
+  if(!vista) return;
+  $('#vista').classList.add('presenta'); document.body.classList.add('presenta');
+  try{ const r=document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen(); if(r) r.catch(()=>{}); }catch(e){}
+  renderVista(); pantallaActiva();
+  toast(vista.ctx?'Desliza para cambiar de canto':'Toca ✕ para salir');
+}
+function salirPresentacion(){
+  if(!presentando()) return;
+  $('#vista').classList.remove('presenta'); document.body.classList.remove('presenta');
+  enCompleta=false;
+  if(document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+  if(!auto) soltarPantalla();
+  renderVista();
+}
+document.addEventListener('fullscreenchange',()=>{
+  if(document.fullscreenElement) enCompleta=presentando();
+  else if(enCompleta) salirPresentacion();
+});
+document.addEventListener('keydown',e=>{
+  if(!presentando()||document.querySelector('.modal.on')) return;
+  if(e.key==='Escape') salirPresentacion();
+  else if(e.key==='ArrowRight') moverMix(1);
+  else if(e.key==='ArrowLeft') moverMix(-1);
+});
+$('#btnPres').addEventListener('click',presentar);
+$('#presSalir').addEventListener('click',salirPresentacion);
+$('#presMenos').addEventListener('click',()=>cambiarLetra(-1));
+$('#presMas').addEventListener('click',()=>cambiarLetra(1));
+
+/* ===== desplazamiento automático ===== */
+const VELOCIDADES=[4,6,8,11,14,18,23,29,36,45];      // puntos de pantalla por segundo
+let velAuto=(()=>{ try{const v=+localStorage.getItem(KEY+'_vel'); if(v>=1&&v<=10) return v;}catch(e){} return 3; })();
+let auto=null;                                        // {cuadro, antes, y} mientras avanza
+let tocando=false, candado=null;
+const rollo=()=>$('#vista .scroll');
+function pintarAuto(){
+  $('#auto').classList.toggle('on',!!auto);
+  $('#autoPlay').textContent=auto?'❚❚ Pausa':'▶ Auto';
+  $('#autoPlay').setAttribute('aria-pressed',!!auto);
+  $('#autoVel').textContent=velAuto;
+}
+/* que la pantalla no se apague mientras avanza (si el teléfono lo permite) */
+async function pantallaActiva(){
+  try{
+    if(!navigator.wakeLock||candado) return;
+    const c=await navigator.wakeLock.request('screen');
+    if(!auto&&!presentando()){ c.release(); return; }
+    candado=c; c.addEventListener('release',()=>{ if(candado===c) candado=null; });
+  }catch(e){}
+}
+function soltarPantalla(){ if(candado){ candado.release().catch(()=>{}); candado=null; } }
+function detenerAuto(){
+  if(!auto) return;
+  cancelAnimationFrame(auto.cuadro); auto=null;
+  if(!presentando()) soltarPantalla();
+  pintarAuto();
+}
+function paso(ahora){
+  if(!auto) return;
+  const el=rollo(), dt=Math.min(.1,Math.max(0,(ahora-auto.antes)/1000)); auto.antes=ahora;
+  // espera mientras el dedo está en la pantalla o hay un diagrama abierto
+  if(tocando||document.querySelector('.modal.on')) auto.y=el.scrollTop;
+  else{
+    if(Math.abs(el.scrollTop-auto.y)>2) auto.y=el.scrollTop;   // el usuario movió la letra
+    auto.y+=VELOCIDADES[velAuto-1]*dt;
+    el.scrollTop=auto.y;
+    if(el.scrollTop+el.clientHeight>=el.scrollHeight-1){ detenerAuto(); return; }
+  }
+  auto.cuadro=requestAnimationFrame(paso);
+}
+function alternarAuto(){
+  if(auto){ detenerAuto(); return; }
+  const el=rollo();
+  if(el.scrollHeight-el.clientHeight<2){ toast('Este canto cabe completo en la pantalla'); return; }
+  if(el.scrollTop+el.clientHeight>=el.scrollHeight-1) el.scrollTop=0;   // ya estaba al final
+  auto={antes:performance.now(),y:el.scrollTop};
+  auto.cuadro=requestAnimationFrame(paso);
+  pintarAuto(); pantallaActiva();
+}
+function cambiarVel(d){
+  velAuto=Math.max(1,Math.min(10,velAuto+d));
+  try{localStorage.setItem(KEY+'_vel',velAuto);}catch(e){}
+  pintarAuto();
+}
+$('#autoPlay').addEventListener('click',alternarAuto);
+$('#autoMenos').addEventListener('click',()=>cambiarVel(-1));
+$('#autoMas').addEventListener('click',()=>cambiarVel(1));
+rollo().addEventListener('touchstart',()=>{ tocando=true; },{passive:true});
+['touchend','touchcancel'].forEach(t=>rollo().addEventListener(t,e=>{ tocando=e.touches.length>0; },{passive:true}));
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) return; if(auto) auto.antes=performance.now(); if(auto||presentando()) pantallaActiva(); });
+pintarAuto();
 
 /* ===== diagramas de acordes (guitarra) ===== */
 const CUERDAS=[4,9,2,7,11,4];                 // afinación E A D G B E
@@ -704,9 +903,10 @@ function intervalos(suf){
 }
 function datosAcorde(nombre){
   let [princ,bajo]=nombre.split('/');
-  if(bajo&&/^\d+$/.test(bajo)){ princ+='/'+bajo; bajo=null; }   // Cmaj7/9, C6/9
+  let ext='';
+  if(bajo&&/^\d+$/.test(bajo)){ ext='/'+bajo; bajo=null; }   // Cmaj7/9, C6/9
   const r=parseRaiz(princ); if(!r) return null;
-  let suf=r.rest.replace('*','');
+  let suf=r.rest.replace('*','')+ext;
   if(/\/9$/.test(suf)) suf=suf==='6/9'?'69':suf.replace(/(maj|M)7\/9/,'$19').replace(/7\/9/,'9').replace('/9','add9');
   const iv=intervalos(suf); if(!iv) return null;
   const raiz=(r.base+r.off+12)%12;
@@ -860,7 +1060,7 @@ $('#vista .scroll').addEventListener('touchend',e=>{
 
 /* ===== botón "atrás" del teléfono: cierra lo que esté abierto antes de salir ===== */
 let niveles=0, regresando=false;          // entradas propias en el historial
-const abiertos=()=>[...($('#vista').classList.contains('abierta')?[$('#vista')]:[]),...$$('.modal.on')];
+const abiertos=()=>[...($('#vista').classList.contains('abierta')?[$('#vista')]:[]),...($('#vista').classList.contains('presenta')?[{id:'presenta'}]:[]),...$$('.modal.on')];
 function sincronizarAtras(){
   if(regresando) return;
   const n=abiertos().length;
@@ -874,6 +1074,7 @@ function cerrarArriba(){
   const capa=abiertos().pop();
   if(!capa) return;
   if(capa.id==='vista') cerrarVista();
+  else if(capa.id==='presenta') salirPresentacion();
   else if(capa.id==='modalEd'){
     if(ed&&fotoEditor()!==ed.inicial&&!confirm('¿Salir sin guardar los cambios?')) return;
     cerrarEditor();
@@ -1038,7 +1239,7 @@ function openRespaldo(){
   $('#modalResp').classList.add('on');
 }
 function exportar(){
-  const datos={app:'cancionero',v:1,fecha:new Date().toISOString(),cantos:cantosPropios(),mixes:S.mixes,favoritos:favs.filter(id=>S.songs[id])};
+  const datos={app:'cancionero',v:1,fecha:new Date().toISOString(),cantos:cantosPropios(),mixes:S.mixes,favoritos:favs.filter(id=>S.songs[id]),etiquetas};
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([JSON.stringify(datos,null,1)],{type:'application/json'}));
   const d=new Date(), dos=x=>String(x).padStart(2,'0');
@@ -1097,6 +1298,14 @@ function importar(contenido){
   if(reemplazar) mixChoques.forEach(m=>{ S.mixes[S.mixes.findIndex(x=>x.id===m.id)]=m; });
   const fNuevos=(Array.isArray(d.favoritos)?d.favoritos:[]).filter(id=>idValido(id)&&S.songs[id]&&!favs.includes(id));
   favs=[...favs,...new Set(fNuevos)]; escribirLista('_fav',favs);
+  if(d.etiquetas&&typeof d.etiquetas==='object'){
+    for(const [id,l] of Object.entries(d.etiquetas)){
+      if(!idValido(id)||!S.songs[id]||!Array.isArray(l)) continue;
+      const junto=MOMENTOS.filter(m=>l.includes(m)||(etiquetas[id]||[]).includes(m));
+      etiquetas[id]=etiquetas[id]?junto:MOMENTOS.filter(m=>l.includes(m));
+    }
+    guardarEtiquetas();
+  }
   repararLocales(); guardar(); renderAll();
   $('#modalResp').classList.remove('on');
   const nc=nuevos.length+(reemplazar?choques.length:0), nm=mixNuevos.length+(reemplazar?mixChoques.length:0);
