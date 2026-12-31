@@ -109,6 +109,20 @@ textarea.t{font-family:var(--mono);font-size:13px;min-height:180px;white-space:p
   .t,textarea.t{font-size:16px}            /* evita que el iPhone haga zoom al escribir */
   .panel{max-height:88vh;max-height:88dvh}
 }
+.hoja .ac{cursor:pointer;padding:5px 5px;margin:0 -5px;border-radius:6px;-webkit-tap-highlight-color:transparent}
+.hoja .ac:active{background:var(--verde-claro)}
+.acpanel{max-width:420px;text-align:center}
+.acpanel h3{font-family:var(--mono);font-size:24px;color:var(--acorde)}
+#acDib svg{width:100%;max-width:230px;max-height:52vh;display:block;margin:0 auto}
+#acDib .ln{stroke:var(--suave);stroke-width:1.5}
+#acDib .cej{stroke:var(--texto);stroke-width:6}
+#acDib .pt{fill:var(--texto)}
+#acDib .al{fill:none;stroke:var(--texto);stroke-width:2}
+#acDib .mk{fill:var(--suave);font-size:18px;text-anchor:middle}
+#acDib .num{fill:var(--suave);font-size:12px;text-anchor:middle;font-family:var(--sans)}
+.acnav{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:10px;font-size:13px}
+.acnav .btn{min-width:48px;font-size:18px}
+#acCerrar{width:100%;margin-top:12px}
 </style>
 </head>
 <body>
@@ -230,6 +244,21 @@ textarea.t{font-family:var(--mono);font-size:13px;min-height:180px;white-space:p
     <input id="mixBuscar" class="t" type="search" placeholder="Buscar canto">
     <div id="mixTodos" style="margin-top:4px"></div>
     <div class="acc"><button id="mixEdCancelar" class="btn">Cancelar</button><button id="mixEdGuardar" class="btn primario">Guardar mix</button></div>
+  </div>
+</div>
+
+<!-- Diagrama de acorde -->
+<div id="modalAc" class="modal" role="dialog" aria-modal="true" aria-labelledby="acNombre">
+  <div class="panel acpanel">
+    <h3 id="acNombre"></h3>
+    <div id="acDib"></div>
+    <div id="acNotas" class="ayuda"></div>
+    <div id="acNav" class="acnav">
+      <button id="acAnt" class="btn" aria-label="Posición anterior">‹</button>
+      <span id="acPos"></span>
+      <button id="acSig" class="btn" aria-label="Posición siguiente">›</button>
+    </div>
+    <button id="acCerrar" class="btn primario">Cerrar</button>
   </div>
 </div>
 
@@ -546,7 +575,7 @@ function renderVista(){
   hoja.className='hoja'+(vista.chords?'':' sin');
   hoja.style.fontSize=vista.fs+'px';
   hoja.innerHTML=ajustar(s.lineas,n,columnas(hoja),vista.chords).map(([k,t])=>
-    k==='b' ? '<div></div>' : `<div class="${k}">${esc(t)||'&nbsp;'}</div>`).join('');
+    k==='b' ? '<div></div>' : `<div class="${k}">${(k==='c'?marcarAcordes(t):esc(t))||'&nbsp;'}</div>`).join('');
   $('#btnAcordes').setAttribute('aria-pressed',vista.chords);
   $('#btnAcordes').style.opacity=vista.chords?'1':'.55';
   const nav=$('#navmix');
@@ -625,6 +654,192 @@ function moverMix(d){
   ctx.pos=np; vista.id=ctx.ids[np]; vista.n=0;
   renderVista(); $('.scroll').scrollTop=0;
 }
+
+/* ===== diagramas de acordes (guitarra) ===== */
+const CUERDAS=[4,9,2,7,11,4];                 // afinación E A D G B E
+const ALTURA=[40,45,50,55,59,64];
+/* formas de uso común: trastes de la 6ª a la 1ª cuerda (x = no se toca) */
+const COMUNES={
+  'C':'x32010','D':'xx0232','E':'022100','F':'133211','G':'320003','A':'x02220','B':'x24442',
+  'Cm':'x35543','Dm':'xx0231','Em':'022000','Fm':'133111','Gm':'355333','Am':'x02210','Bm':'x24432',
+  'C7':'x32310','D7':'xx0212','E7':'020100','G7':'320001','A7':'x02020','B7':'x21202',
+  'Dm7':'xx0211','Em7':'022030','Am7':'x02010','Bm7':'x24232',
+  'Cmaj7':'x32000','Dmaj7':'xx0222','Fmaj7':'xx3210','Gmaj7':'320002','Amaj7':'x02120',
+  'Cadd9':'x32030','Gadd9':'320203','Dsus4':'xx0233','Dsus2':'xx0230','Asus4':'x02230','Asus2':'x02200','Esus4':'022200',
+  'C/G':'332010','C/E':'032010','G/B':'x20003','D/F#':'200232','D/A':'x00232','Am/G':'302210','C/B':'x22010','G/F#':'2x0003','F/C':'x33211','A/C#':'x42220','E/G#':'4x2100'
+};
+/* formas con cejilla que se recorren por el diapasón: [cuerda de la fundamental, trastes relativos] */
+const MOVIBLES={
+  '':[['E','022100'],['A','x02220']], 'm':[['E','022000'],['A','x02210']],
+  '7':[['E','020100'],['A','x02020']], 'm7':[['E','020000'],['A','x02010']],
+  'maj7':[['A','x02120']], 'sus4':[['E','022200'],['A','x02230']]
+};
+/* qué notas lleva cada tipo de acorde (semitonos desde la fundamental) */
+function intervalos(suf){
+  let s=suf.replace(/[()]/g,'').replace(/(maj|Maj|MAJ|M)(?=\d)/,'^').replace(/^(maj|Maj|MAJ|M)$/,'').replace(/-+$/,'');
+  const set=new Set([0]); let tercera=4, quinta=7, sept=null, m;
+  if((m=s.match(/^(dim|°|º|o)(7?)/))){ tercera=3; quinta=6; if(m[2]) sept=9; s=s.slice(m[0].length); }
+  else if(/^ø7?/.test(s)){ tercera=3; quinta=6; sept=10; s=s.replace(/^ø7?/,''); }
+  else if(/^(aug|\+)/.test(s)){ quinta=8; s=s.replace(/^(aug|\+)/,''); }
+  else if(/^(m|min|-)/.test(s)){ tercera=3; s=s.replace(/^(min|m|-)/,''); }
+  if(s==='5') return [0,7];
+  const extra=[];
+  const toma=(re,f)=>{ const x=s.match(re); if(x){ s=s.replace(re,''); f(x); } };
+  toma(/sus2/,()=>tercera=2); toma(/sus4?|^4$/,()=>tercera=5);
+  toma(/add(2|9)/,()=>extra.push(2)); toma(/add(4|11)/,()=>extra.push(5));
+  toma(/b5/,()=>quinta=6); toma(/#5/,()=>quinta=8); toma(/b9/,()=>extra.push(1)); toma(/#9/,()=>extra.push(3));
+  const maj=s.includes('^'); s=s.replace('^','');
+  const septima=maj?11:10;
+  if(s==='7') sept=sept??septima;
+  else if(s==='9'){ sept=septima; extra.push(2); }
+  else if(s==='11'){ sept=septima; extra.push(2,5); }
+  else if(s==='13'){ sept=septima; extra.push(2,9); }
+  else if(s==='6') extra.push(9);
+  else if(s==='69'||s==='6/9') extra.push(9,2);
+  else if(s==='2') extra.push(2);
+  else if(s!=='') return null;
+  if(extra.includes(1)||extra.includes(3)) sept=sept??10;
+  set.add(tercera); set.add(quinta); if(sept!==null) set.add(sept); extra.forEach(x=>set.add(x));
+  return [...set];
+}
+function datosAcorde(nombre){
+  let [princ,bajo]=nombre.split('/');
+  if(bajo&&/^\d+$/.test(bajo)){ princ+='/'+bajo; bajo=null; }   // Cmaj7/9, C6/9
+  const r=parseRaiz(princ); if(!r) return null;
+  let suf=r.rest.replace('*','');
+  if(/\/9$/.test(suf)) suf=suf==='6/9'?'69':suf.replace(/(maj|M)7\/9/,'$19').replace(/7\/9/,'9').replace('/9','add9');
+  const iv=intervalos(suf); if(!iv) return null;
+  const raiz=(r.base+r.off+12)%12;
+  let pb=raiz;
+  if(bajo){ const b=parseRaiz(bajo); if(!b) return null; pb=(b.base+b.off+12)%12; }
+  const notas=iv.map(i=>(raiz+i)%12); if(!notas.includes(pb)) notas.push(pb);
+  return {raiz,bajo:pb,iv,notas,suf,latin:r.latin};
+}
+/* notas que no pueden faltar: con 4 o más notas se puede omitir la quinta (y de más en 11 y 13) */
+function obligadas(d){
+  const i=new Set(d.iv);
+  if(i.size>=4&&i.has(7)) i.delete(7);
+  if(i.has(2)&&i.has(5)&&i.has(10)) i.delete(4);
+  if(i.has(9)&&i.has(2)&&i.has(10)) i.delete(2);
+  return [...i].map(x=>(d.raiz+x)%12).concat(d.bajo);
+}
+const nTrastes=s=>[...s].map(c=>c==='x'?-1:parseInt(c,36));
+function dedos(f){
+  const pis=f.filter(x=>x>0); if(!pis.length) return {n:0,cejilla:null};
+  const min=Math.min(...pis), desde=f.indexOf(min), hasta=f.lastIndexOf(min);
+  const sinCejilla={n:pis.length,cejilla:null};
+  if(desde===hasta||f.slice(desde,hasta+1).some(x=>x<min)) return sinCejilla;
+  let fin=5; while(f[fin]<min) fin--;
+  if(f.slice(desde,fin+1).some(x=>x<min)) return sinCejilla;
+  const conCejilla={n:1+pis.filter(x=>x>min).length,cejilla:{traste:min,desde,hasta:fin}};
+  return pis.length<=4&&hasta-desde<2 ? sinCejilla : conCejilla;
+}
+function sirve(f,d){
+  const pcs=f.map((x,i)=>x<0?null:(CUERDAS[i]+x)%12);
+  const suenan=pcs.filter(x=>x!==null); if(!suenan.length) return false;
+  let low=null; f.forEach((x,i)=>{ if(x>=0&&(low===null||ALTURA[i]+x<low[0])) low=[ALTURA[i]+x,pcs[i]]; });
+  return low[1]===d.bajo && suenan.every(p=>d.notas.includes(p)) && obligadas(d).every(p=>suenan.includes(p));
+}
+function buscarFormas(d){
+  const res=[], min=d.iv.length<3?3:4;
+  for(let base=1;base<=9;base++){
+    const op=CUERDAS.map(c=>[-1,0,base,base+1,base+2,base+3].filter(x=>x<0||d.notas.includes((c+x)%12)));
+    const f=[];
+    (function rec(i){
+      if(i===6){
+        const son=f.filter(x=>x>=0).length; if(son<min||!sirve(f,d)) return;
+        const dd=dedos(f); if(dd.n>4) return;
+        const primera=f.findIndex(x=>x>=0); let ultima=5; while(f[ultima]<0) ultima--;
+        const huecos=f.slice(primera,ultima+1).filter(x=>x<0).length;
+        const pis=f.filter(x=>x>0), alto=pis.length?Math.max(...pis):0;
+        res.push({f:[...f],p:huecos*30+(6-son)*6+(5-ultima)*4+alto*2+dd.n*2+(dd.cejilla?3:0)});
+        return;
+      }
+      for(const x of op[i]){ f.push(x); rec(i+1); f.pop(); }
+    })(0);
+  }
+  return res.sort((a,b)=>a.p-b.p).map(x=>x.f);
+}
+const cacheFormas={};
+function formasDe(nombre){
+  const d=datosAcorde(nombre); if(!d) return [];
+  const clave=d.raiz+'|'+d.bajo+'|'+d.iv.join();
+  if(cacheFormas[clave]) return cacheFormas[clave];
+  const lista=[], vistos=new Set();
+  const agrega=f=>{ const k=f.join(); if(!vistos.has(k)&&sirve(f,d)&&dedos(f).n<=4){ vistos.add(k); lista.push(f); } };
+  const tipo=Object.keys(MOVIBLES).find(t=>{const i=intervalos(t);return i.length===d.iv.length&&i.every(x=>d.iv.includes(x));});
+  Object.entries(COMUNES).forEach(([n,f])=>{
+    const c=datosAcorde(n);
+    if(c.raiz===d.raiz&&c.bajo===d.bajo&&c.iv.length===d.iv.length&&c.iv.every(x=>d.iv.includes(x))) agrega(nTrastes(f));
+  });
+  if(tipo!==undefined&&d.bajo===d.raiz){
+    MOVIBLES[tipo].map(([c,f])=>{
+      const n=(d.raiz-CUERDAS[c==='E'?0:1]+12)%12;
+      return nTrastes(f).map(x=>x<0?x:x+n);
+    }).sort((a,b)=>Math.max(...a)-Math.max(...b)).forEach(agrega);
+  }
+  if(lista.length<3) buscarFormas(d).some(f=>{ agrega(f); return lista.length>=3; });
+  return cacheFormas[clave]=lista.slice(0,4);
+}
+function svgAcorde(f){
+  const pis=f.filter(x=>x>0), max=Math.max(0,...pis), ini=max<=4?1:Math.min(...pis);
+  const filas=Math.max(4,max-ini+1), X=i=>34+i*30, Y=n=>40+n*34;
+  let g='';
+  for(let i=0;i<6;i++) g+=`<line x1="${X(i)}" y1="${Y(0)}" x2="${X(i)}" y2="${Y(filas)}" class="ln"/>`;
+  for(let n=0;n<=filas;n++) g+=`<line x1="${X(0)}" y1="${Y(n)}" x2="${X(5)}" y2="${Y(n)}" class="ln${n===0&&ini===1?' cej':''}"/>`;
+  if(ini>1) g+=`<text x="${X(0)-12}" y="${Y(.5)+4}" class="num">${ini}</text>`;
+  const cj=dedos(f).cejilla;
+  if(cj) g+=`<rect x="${X(cj.desde)-10}" y="${Y(cj.traste-ini+.5)-10}" width="${X(cj.hasta)-X(cj.desde)+20}" height="20" rx="10" class="pt"/>`;
+  f.forEach((x,i)=>{
+    if(x<0) g+=`<text x="${X(i)}" y="28" class="mk">×</text>`;
+    else if(x===0) g+=`<circle cx="${X(i)}" cy="22" r="6" class="al"/>`;
+    else g+=`<circle cx="${X(i)}" cy="${Y(x-ini+.5)}" r="10" class="pt"/>`;
+    g+=`<text x="${X(i)}" y="${Y(filas)+18}" class="num">${'EADGBE'[i]}</text>`;
+  });
+  return `<svg viewBox="0 0 208 ${Y(filas)+26}" role="img" aria-label="Diagrama: ${f.map(x=>x<0?'x':x).join(' ')}">${g}</svg>`;
+}
+let acorde=null;                     // {nombre, formas, i}
+function pintarAcorde(){
+  const d=datosAcorde(acorde.nombre), f=acorde.formas[acorde.i];
+  $('#acNombre').textContent=acorde.nombre;
+  $('#acDib').innerHTML=f ? svgAcorde(f) : '<div class="ayuda">Aún no tengo el diagrama de este acorde.</div>';
+  $('#acNotas').textContent=d ? 'Notas: '+[d.bajo,...d.notas.filter(n=>n!==d.bajo)].map(n=>(d.latin?LAT:NAT)[n]).join(' · ') : '';
+  $('#acNav').style.display=acorde.formas.length>1?'flex':'none';
+  $('#acPos').textContent=`Posición ${acorde.i+1} de ${acorde.formas.length}`;
+}
+function abrirAcorde(nombre){
+  acorde={nombre,formas:formasDe(nombre),i:0};
+  pintarAcorde(); $('#modalAc').classList.add('on');
+}
+function otraPosicion(d){ const n=acorde.formas.length; acorde.i=(acorde.i+d+n)%n; pintarAcorde(); }
+
+/* convierte un renglón de acordes en texto con cada acorde tocable (sin mover nada) */
+function marcarAcordes(t){
+  return t.split(/(\s+)/).map(tok=>{
+    if(!tok.trim()) return tok;
+    const ps=tok.split(SEPARA);
+    let html='';
+    for(let i=0;i<ps.length;i++){
+      let p=ps[i];
+      if(i%2||!p){ html+=esc(p); continue; }
+      if(esParte(p)){
+        if(ps[i+1]==='/'&&ps[i+2]&&(esParte(ps[i+2])||/^\d+$/.test(ps[i+2]))){ p+='/'+ps[i+2]; i+=2; }
+        html+=boton(p);
+      } else {
+        const q=p.split(/(?<=.)(?=[A-G])/);                      // acordes pegados: DCD
+        html+= q.length>1&&q.every(esParte) ? q.map(boton).join('') : esc(p);
+      }
+    }
+    return html;
+  }).join('');
+}
+const boton=a=>`<span class="ac" role="button" tabindex="0">${esc(a)}</span>`;
+
+$('#hoja').addEventListener('click',e=>{ const a=e.target.closest('.ac'); if(a) abrirAcorde(a.textContent); });
+$('#hoja').addEventListener('keydown',e=>{ if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('ac')){ e.preventDefault(); abrirAcorde(e.target.textContent); } });
+$('#modalAc').addEventListener('click',e=>{ if(e.target.id==='modalAc'||e.target.id==='acCerrar') $('#modalAc').classList.remove('on'); });
+$('#acAnt').addEventListener('click',()=>otraPosicion(-1));
+$('#acSig').addEventListener('click',()=>otraPosicion(1));
 
 /* ===== deslizar para cambiar de canto en un mix ===== */
 let toque=null;
