@@ -84,6 +84,9 @@ textarea.t{font-family:var(--mono);font-size:13px;min-height:180px;white-space:p
 .linea button{padding:4px 9px;border:1px solid var(--borde);border-radius:8px;background:var(--tarjeta);font-size:13px}
 .sec{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--suave);margin:14px 0 4px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--verde);color:var(--fondo);padding:10px 16px;border-radius:999px;font-size:13px;display:none;z-index:50;max-width:90vw;text-align:center}
+.estrella{color:#C8901A}
+#btnFav{font-size:18px;line-height:1}
+#btnFav[aria-pressed="true"]{color:#C8901A}
 </style>
 </head>
 <body>
@@ -97,6 +100,10 @@ textarea.t{font-family:var(--mono);font-size:13px;min-height:180px;white-space:p
     <button data-ap="Asambleas" aria-pressed="true">Asambleas</button>
     <button data-ap="Misa" aria-pressed="false">Misa</button>
     <button data-ap="Libro Rojo" aria-pressed="false">Libro Rojo</button>
+  </nav>
+  <nav class="apart" role="group" aria-label="Mis listas">
+    <button data-ap="Favoritos" aria-pressed="false">★ Favoritos</button>
+    <button data-ap="Recientes" aria-pressed="false">Recientes</button>
   </nav>
   <div class="buscar"><input id="q" type="search" placeholder="Buscar título, letra o autor" autocomplete="off"></div>
   <div id="chips" class="chips"></div>
@@ -116,6 +123,7 @@ textarea.t{font-family:var(--mono);font-size:13px;min-height:180px;white-space:p
   <div class="vtop">
     <button id="btnVolver" class="btn" aria-label="Volver">← Volver</button>
     <div class="tit" id="vtit"></div>
+    <button id="btnFav" class="btn" aria-label="Favorito" title="Favorito">☆</button>
     <button id="btnEditar" class="btn">Editar</button>
   </div>
   <div class="vbar">
@@ -251,6 +259,15 @@ function cargar() {
   } catch (e) {
     // Si hay datos viejos corruptos, ignora y usa la base nueva
   }
+  repararLocales();
+}
+
+/* cantos agregados en este equipo: limpia el texto y vuelve a reconocer sus acordes */
+function repararLocales(){
+  Object.values(S.songs).filter(c=>!BASE_SONGS[c.id]).forEach(c=>c.lineas.forEach(l=>{
+    l.t=limpia(l.t);
+    if(l.k==='l'&&!l.m&&esLineaAcordes(l.t)) l.k='c';
+  }));
 }
 
 function guardar() {
@@ -292,10 +309,14 @@ const NAT=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const LAT=['DO','DO#','RE','RE#','MI','FA','FA#','SOL','SOL#','LA','LA#','SI'];
 const LATBASE={DO:0,RE:2,MI:4,FA:5,SOL:7,LA:9,SI:11};
 const USBASE={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
-const SUFIJO=/^(m|M|maj|min|dim|aug|sus\d?|add\d|\d|\+|°|ø|º|-|\(|\)|b|#)*$/;
+const SUFIJO=/^(m|M|maj|Maj|MAJ|min|dim|aug|sus\d?|add\d|\d|\+|°|ø|º|-|\(|\)|b|#)*$/;
+/* signos que rodean o separan acordes: //C  (G7)  |Am|  C-G  D/F# */
+const SEPARA=/(\/+|[|()\[\]{},.:;*·…_]+|[-–—](?=(?:DO|RE|MI|FA|SOL|LA|SI|Do|Re|Mi|Fa|Sol|La|Si|do|re|mi|fa|sol|la|si|[A-G])(?![a-zñáéíóú]{3})))/;
 
 function parseRaiz(p){
-  const m=p.match(/^(DO|RE|MI|FA|SOL|LA|SI|Do|Re|Mi|Fa|Sol|La|Si|[A-G])([#b♯♭]?)(.*)$/);
+  const lat=p.match(/^(DO|RE|MI|FA|SOL|LA|SI|Do|Re|Mi|Fa|Sol|La|Si|do|re|mi|fa|sol|la|si)([#b♯♭]?)(.*)$/);
+  const us=p.match(/^([A-G])([#b♯♭]?)(.*)$/);
+  const m=(lat&&SUFIJO.test(lat[3]))?lat:(us||lat);          // "Fadd9" es F + add9, no FA
   if(!m) return null;
   const name=m[1], acc=m[2].replace('♯','#').replace('♭','b'), rest=m[3];
   const latin=name.length>1;
@@ -305,32 +326,52 @@ function parseRaiz(p){
 }
 function trParte(p,n){
   const r=parseRaiz(p); if(!r) return p;
+  if(!SUFIJO.test(r.rest)){                                        // acordes pegados: DCD
+    const q=p.split(/(?<=.)(?=[A-G])/);
+    return q.length>1&&q.every(esParte) ? q.map(x=>trParte(x,n)).join('') : p;
+  }
   const i=(((r.base+r.off+n)%12)+12)%12;
   let nm;
   if(r.latin){
     nm=LAT[i];
-    if(r.name!==r.name.toUpperCase()) nm=nm[0]+nm.slice(1).toLowerCase();
+    if(r.name===r.name.toLowerCase()) nm=nm.toLowerCase();
+    else if(r.name!==r.name.toUpperCase()) nm=nm[0]+nm.slice(1).toLowerCase();
   } else nm=NAT[i];
   return nm+r.rest;
 }
-function trBase(tok,n){ return tok.split('/').map(p=>trParte(p,n)).join('/'); }
-function trToken(tok,n){
-  let m=tok.match(/^([^()]+)\(([^()]+)\)(.*)$/);
-  if(m) return trBase(m[1],n)+'('+trBase(m[2],n)+')'+m[3];
-  m=tok.match(/^(\(?)([^()]+?)(\)?[.,]?)$/);
-  if(m&&(m[1]||m[3])) return m[1]+trBase(m[2],n)+m[3];
-  return trBase(tok,n);
+function trToken(tok,n){ return tok.split(SEPARA).map((p,i)=>i%2?p:trParte(p,n)).join(''); }
+function partes(tok){ return tok.split(SEPARA).filter((p,i)=>!(i%2)&&p); }
+function esParte(p){
+  const r=parseRaiz(p); return !!r&&SUFIJO.test(r.rest);
 }
 function esAcorde(tok){
-  return tok.split('/').every(p=>{const r=parseRaiz(p);return r&&SUFIJO.test(r.rest);});
+  const ps=partes(tok);
+  return ps.length>0 && ps.every(esParte);
 }
-const NEUTRO=/^([\/|:\-–—.·*]+|[x×]\d+|\(?[x×]\d+\)?|(intro|final|puente|coro|estribillo|interludio|solo|repite|modula\w*|n\.?c\.?)[:.]?)$/i;
+const NEUTRO=/^([\/|()\[\]{}:\-–—.,·*_…]+|[x×]\d+|\(?\d+[x×]?\)?|\(?[x×]\d+\)?|\(?(intro|final|puente|coro|estribillo|interludio|solo|repite|bis|veces|vez|instrumental|verso|pre-?coro|outro|modula\w*|n\.?c\.?)[:.]?\)?)$/i;
 function esLineaAcordes(t){
   const toks=t.trim().split(/\s+/).filter(Boolean);
-  if(!toks.length) return false;
-  if(toks.every(esAcorde)) return true;
-  const raros=toks.filter(x=>!esAcorde(x)&&!NEUTRO.test(x));
-  return raros.length===0 && toks.some(esAcorde);
+  const acs=[];
+  for(const x of toks){
+    if(NEUTRO.test(x)) continue;
+    const ps=partes(x);
+    if(!ps.length) continue;
+    if(!ps.every(q=>esParte(q)||NEUTRO.test(q))) return false;
+    acs.push(...ps.filter(esParte));
+  }
+  if(!acs.length) return false;
+  if(/^(la[\s,.!\-]*){3,}$/i.test(t.trim())) return false;          // "La la la" es letra
+  const minus=acs.filter(x=>/^(do|re|mi|fa|sol|la|si)/.test(x));
+  if(minus.length===acs.length && acs.length<2) return false;      // "sol" o "mi" sueltos
+  return true;
+}
+/* quita los caracteres invisibles que llegan al pegar desde páginas web */
+function limpia(t){
+  t=t.replace(/[\u00AD\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\uFEFF]/g,'')
+     .replace(/[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g,' ');
+  let out='';
+  for(const c of t) out+= c==='\t' ? ' '.repeat(8-out.length%8) : c;
+  return out;
 }
 function textoLinea(l,n){
   if(l.k!=='c'||!n) return l.t;
@@ -350,6 +391,24 @@ let vista=null;   // {id,n,fs,chords,ctx}
 let ed=null;      // {id, lineas}
 let mixEd=null;   // {id, nombre, ids}
 
+/* ===== favoritos y recientes (se guardan en este equipo) ===== */
+function leerLista(k){ try{const v=JSON.parse(localStorage.getItem(KEY+k));return Array.isArray(v)?v:[];}catch(e){return [];} }
+function escribirLista(k,v){ try{localStorage.setItem(KEY+k,JSON.stringify(v));}catch(e){} }
+let favs=leerLista('_fav'), recientes=leerLista('_rec');
+const esPropia=a=>a==='Favoritos'||a==='Recientes';
+function alternarFav(){
+  if(!vista) return;
+  const id=vista.id;
+  favs=favs.includes(id)?favs.filter(x=>x!==id):[...favs,id];
+  escribirLista('_fav',favs); renderVista(); renderLista();
+  toast(favs.includes(id)?'Agregado a favoritos':'Quitado de favoritos');
+}
+function anotarReciente(id){
+  if(recientes[0]===id) return;
+  recientes=[id,...recientes.filter(x=>x!==id)].slice(0,30);
+  escribirLista('_rec',recientes);
+}
+
 /* ===== lista y chips ===== */
 function letraDe(s){
   const c=norm(s.titulo).replace(/[^a-z0-9]/g,'').charAt(0).toUpperCase();
@@ -360,10 +419,13 @@ function porAlfabeto(arr){
   return arr.slice().sort((a,b)=>k(a).localeCompare(k(b),'es'));
 }
 function cancionesDe(a){
+  if(a==='Favoritos') return porAlfabeto(favs.map(id=>S.songs[id]).filter(Boolean));
+  if(a==='Recientes') return recientes.map(id=>S.songs[id]).filter(Boolean);
   if(a==='Todos') return porAlfabeto(S.order.map(id=>S.songs[id]).filter(Boolean));
   return S.order.map(id=>S.songs[id]).filter(s=>s&&s.apartado===a);
 }
 function subsDe(a){
+  if(esPropia(a)) return [];
   if(a==='Todos'){
     const out=[]; cancionesDe(a).forEach(s=>{ const l=letraDe(s); if(!out.includes(l)) out.push(l); });
     return out;
@@ -375,7 +437,7 @@ function metaDe(s,full){
   const sub = s.apartado==='Libro Rojo' ? '' : s.sub;
   const parts=[s.autor,s.nota];
   if(full){ parts.push(sub); if(s.apartado==='Libro Rojo') parts.push('Libro Rojo'); }
-  else if(ap==='Todos'||q.trim()) parts.push(s.apartado==='Libro Rojo'&&s.num?'Libro Rojo #'+s.num:s.apartado);
+  else if(ap==='Todos'||esPropia(ap)||q.trim()) parts.push(s.apartado==='Libro Rojo'&&s.num?'Libro Rojo #'+s.num:s.apartado);
   else if(!s.autor&&!s.nota) parts.push(sub);
   return parts.filter(Boolean).join(' · ');
 }
@@ -398,12 +460,12 @@ function renderLista(){
   });
   const lista=$('#lista');
   if(!list.length){
-    lista.innerHTML=`<div class="vacio">${ap==='Libro Rojo' && !words.length ? 'Aún no hay cantos en este apartado.' : 'Sin resultados.'}</div>`;
+    lista.innerHTML=`<div class="vacio">${words.length ? 'Sin resultados.' : ap==='Favoritos' ? 'Aún no tienes favoritos. Abre un canto y toca ☆.' : ap==='Recientes' ? 'Aquí aparecerán los últimos cantos que abras.' : ap==='Libro Rojo' ? 'Aún no hay cantos en este apartado.' : 'Sin resultados.'}</div>`;
     return;
   }
   lista.innerHTML=list.map(s=>`
     <button class="fila" data-id="${s.id}">
-      <div style="min-width:0"><b>${esc(s.titulo)}</b><i>${esc(metaDe(s,false))}</i></div>
+      <div style="min-width:0"><b>${esc(s.titulo)}${favs.includes(s.id)?' <span class="estrella" aria-label="favorito">★</span>':''}</b><i>${esc(metaDe(s,false))}</i></div>
       <span class="flecha">›</span>
     </button>`).join('');
 }
@@ -417,11 +479,15 @@ function abrirCancion(id,ctx){
   renderVista();
   $('#vista .scroll').scrollTop=0;
 }
-function cerrarVista(){ $('#vista').classList.remove('abierta'); vista=null; }
+function cerrarVista(){ $('#vista').classList.remove('abierta'); vista=null; if(esPropia(ap)) renderLista(); }
 function renderVista(){
   if(!vista) return;
   const s=S.songs[vista.id]; if(!s){ cerrarVista(); return; }
   const n=vista.n;
+  anotarReciente(vista.id);
+  const fav=favs.includes(vista.id);
+  $('#btnFav').textContent=fav?'★':'☆';
+  $('#btnFav').setAttribute('aria-pressed',fav);
   $('#vtit').textContent=s.titulo;
   $('#cabTit').textContent=s.titulo;
   $('#cabAut').textContent=metaDe(s,true);
@@ -468,11 +534,11 @@ function moverMix(d){
 function autoK(t){ return !t.trim() ? 'b' : (esLineaAcordes(t)?'c':'l'); }
 function analizar(){
   const prev=ed.lineas||[];
-  const textos=$('#edTexto').value.split('\n');
+  const textos=$('#edTexto').value.split('\n').map(limpia);
   ed.lineas=textos.map((t,i)=>{
     const p=prev[i];
-    const k=(p&&p.t===t)?p.k:autoK(t);
-    return {k,t:t.replace(/\s+$/,'')};
+    t=t.replace(/\s+$/,'');
+    return (p&&p.t===t) ? {...p} : {k:autoK(t),t};
   });
   renderPrev();
 }
@@ -492,12 +558,12 @@ function transEd(d){
 }
 function openEditor(id){
   const s=id?S.songs[id]:null;
-  ed={id:id||null, lineas:null};
+  ed={id:id||null, lineas:s?s.lineas.map(l=>({...l})):null};
   $('#edTit').textContent=s?'Editar canto':'Nuevo canto';
   $('#edTitulo').value=s?s.titulo:'';
   $('#edAutor').value=s?(s.autor||''):'';
   $('#edNota').value=s?(s.nota||''):'';
-  $('#edAp').value=s?s.apartado:(ap==='Libro Rojo'||ap==='Todos'?'Asambleas':ap);
+  $('#edAp').value=s?s.apartado:(ap==='Libro Rojo'||ap==='Todos'||esPropia(ap)?'Asambleas':ap);
   $('#edSub').value=s?(s.sub||''):'';
   $('#edTono').value=s?(s.tono||''):'';
   $('#edTexto').value=s?s.lineas.map(l=>l.t).join('\n'):'';
@@ -510,7 +576,7 @@ function guardarCanto(){
   const titulo=$('#edTitulo').value.trim();
   if(!titulo){ toast('Escribe el título'); return; }
   analizar();
-  const lineas=ed.lineas.map(l=>({k:l.k==='b'?'b':l.k,t:l.k==='b'?'':l.t}));
+  const lineas=ed.lineas.map(l=>l.k==='b'?{k:'b',t:''}:{...l});
   if(!lineas.length){ toast('Agrega la letra o los acordes'); return; }
   const id=ed.id||uid('n');
   if(!ed.id) S.order.push(id);
@@ -626,6 +692,7 @@ $('#btnNueva').addEventListener('click',()=>openEditor(null));
 $('#btnMixes').addEventListener('click',openMixes);
 $('#btnDescargar').addEventListener('click',descargar);
 
+$('#btnFav').addEventListener('click',alternarFav);
 $('#btnVolver').addEventListener('click',cerrarVista);
 $('#btnEditar').addEventListener('click',()=>openEditor(vista.id));
 $('#tMas').addEventListener('click',()=>transponer(1));
@@ -645,6 +712,7 @@ $('#edPrev').addEventListener('click',e=>{
   const l=ed.lineas[+d.dataset.i];
   if(l.k==='b') return;
   l.k=l.k==='c'?'l':'c';
+  l.m=1;                       // elegido a mano: se respeta
   renderPrev();
 });
 $('#edGuardar').addEventListener('click',guardarCanto);
